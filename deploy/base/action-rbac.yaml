@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: action-agent
+  namespace: incident-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: action-agent-role
+rules:
+  - apiGroups: ["incident.system"]
+    resources: ["incidents"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["incident.system"]
+    resources: ["incidents/status"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: action-agent-rolebinding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: action-agent-role
+subjects:
+  - kind: ServiceAccount
+    name: action-agent
+    namespace: incident-system

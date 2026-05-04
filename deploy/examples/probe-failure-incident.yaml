@@ -1,0 +1,11 @@
+apiVersion: incident.system/v1alpha1
+kind: Incident
+metadata:
+  name: probe-failure-001
+  namespace: incident-system
+spec:
+  targetRef:
+    namespace: incident-demo-mas
+    kind: Deployment
+    name: probe-failure-app
+  scenarioHint: probe_failure

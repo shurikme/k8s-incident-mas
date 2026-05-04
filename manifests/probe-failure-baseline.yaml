@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: probe-failure-app
+  namespace: incident-demo-baseline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: probe-failure-app
+  template:
+    metadata:
+      labels:
+        app: probe-failure-app
+    spec:
+      containers:
+        - name: app
+          image: python:3.11-slim
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          command:
+            - python
+            - -c
+            - |
+              # Имитация накопления "повреждённого состояния" внутри процесса:
+              # первые BREAKDOWN_AFTER секунд pod отвечает 200 OK на /healthz,
+              # затем начинает отвечать 500. Liveness probe валит контейнер,
+              # observer фиксирует PROBE_FAILURE + POD_RESTARTS, и после
+              # restart_pod свежий процесс снова получает свой healthy-window,
+              # которого достаточно для recovery-agent'а чтобы подтвердить
+              # Ready и закрыть инцидент.
+              import http.server
+              import time
+
+              START = time.monotonic()
+              BREAKDOWN_AFTER = 25.0
+
+              class H(http.server.BaseHTTPRequestHandler):
+                  def do_GET(self):
+                      if self.path == "/healthz":
+                          uptime = time.monotonic() - START
+                          if uptime > BREAKDOWN_AFTER:
+                              self.send_response(500)
+                              self.end_headers()
+                              self.wfile.write(b"degraded: internal state corrupted")
+                              return
+                          self.send_response(200)
+                          self.end_headers()
+                          self.wfile.write(b"ok")
+                          return
+                      self.send_response(200)
+                      self.end_headers()
+                      self.wfile.write(b"up")
+
+                  def log_message(self, *a, **kw):
+                      pass
+
+              print("probe-failure-app listening on :8080", flush=True)
+              http.server.HTTPServer(("0.0.0.0", 8080), H).serve_forever()
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "100m"
+              memory: "128Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: probe-failure-app
+  namespace: incident-demo-baseline
+spec:
+  selector:
+    app: probe-failure-app
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

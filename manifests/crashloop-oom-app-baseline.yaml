@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crashloop-oom-app
+  namespace: incident-demo-baseline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: crashloop-oom-app
+  template:
+    metadata:
+      labels:
+        app: crashloop-oom-app
+    spec:
+      containers:
+        - name: app
+          image: python:3.11-slim
+          command:
+            - python
+            - -c
+            - |
+              # Tries to allocate ~80 MiB *immediately* on startup, before any
+              # readiness signal. With the very tight 24Mi limit below, the
+              # OOM killer fires before the container ever becomes Ready, so
+              # the pod cycles through CrashLoopBackOff with reason=OOMKilled
+              # (exit code 137).
+              #
+              # This scenario differs from the existing memory_pressure
+              # scenario in that the memory pressure occurs *during startup*
+              # rather than at steady state. Surface symptom (CRASH_LOOP)
+              # overlaps with startup_misconfiguration; the distinguishing
+              # signal is the OOMKilled event / exit code 137 in the
+              # container last_state. A naive rule-based controller that
+              # only inspects CRASH_LOOP cannot distinguish the two and will
+              # apply restart_pod (which is ineffective: the next start will
+              # OOM-kill again with the unchanged memory limit). The MAS,
+              # via its Bayesian engine, integrates OOMKilled into the
+              # posterior and selects patch_deployment (raise the memory
+              # limit), which actually addresses the root cause.
+              import time
+              data = []
+              for _ in range(80):
+                  data.append(b"x" * 1024 * 1024)
+              while True:
+                  time.sleep(5)
+          resources:
+            limits:
+              memory: "24Mi"
+            requests:
+              memory: "16Mi"

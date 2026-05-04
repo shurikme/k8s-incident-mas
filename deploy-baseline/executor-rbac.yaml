@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: executor-agent
+  namespace: incident-system-baseline
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: executor-agent-role-baseline
+rules:
+  - apiGroups: ["incident.system"]
+    resources: ["incidents"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["incident.system"]
+    resources: ["incidents/status"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: executor-agent-rolebinding-baseline
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: executor-agent-role-baseline
+subjects:
+  - kind: ServiceAccount
+    name: executor-agent
+    namespace: incident-system-baseline

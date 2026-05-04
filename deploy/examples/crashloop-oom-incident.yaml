@@ -1,0 +1,15 @@
+apiVersion: incident.system/v1alpha1
+kind: Incident
+metadata:
+  name: crashloop-oom-001
+  namespace: incident-system
+spec:
+  targetRef:
+    namespace: incident-demo-mas
+    kind: Deployment
+    name: crashloop-oom-app
+  # Ground-truth label is "memory_pressure" (the underlying cause is an
+  # insufficient memory limit). The scenario id "crashloop_oom" used in
+  # the experimental tables refers to its surface presentation
+  # (CrashLoopBackOff during startup) rather than its root cause.
+  scenarioHint: memory_pressure

@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - crds/incident-crd.yaml
+  - base/namespace.yaml
+
+  - base/observer-rbac.yaml
+  - base/observer-deployment.yaml
+
+  - base/diagnostic-rbac.yaml
+  - base/diagnostic-deployment.yaml
+
+  - base/action-rbac.yaml
+  - base/action-deployment.yaml
+
+  - base/executor-rbac.yaml
+  - base/executor-deployment.yaml
+
+  - base/recovery-rbac.yaml
+  - base/recovery-deployment.yaml

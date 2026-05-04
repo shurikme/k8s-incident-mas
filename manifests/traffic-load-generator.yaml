@@ -1,0 +1,83 @@
+# Генератор нагрузки для сценария traffic_overload.
+# Параметры: 50 RPS в течение 120 секунд.
+# Создаётся как Job; для каждого namespace нужен свой экземпляр.
+#
+# Использование:
+#   kubectl apply -f traffic-load-generator.yaml
+#   (по умолчанию нагружает traffic-overload-app.incident-demo-mas:8080)
+#
+# Для другого namespace скопируйте и замените TARGET_URL.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-generator
+  namespace: incident-demo-mas
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: load-generator
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: generator
+          image: python:3.11-slim
+          command:
+            - python
+            - -c
+            - |
+              import urllib.request
+              import threading
+              import time
+              import os
+
+              TARGET_URL = os.environ.get(
+                  "TARGET_URL",
+                  "http://traffic-overload-app.incident-demo-mas:8080/"
+              )
+              RPS = int(os.environ.get("RPS", "50"))
+              DURATION_SECONDS = int(os.environ.get("DURATION_SECONDS", "120"))
+
+              stop_event = threading.Event()
+              stats = {"ok": 0, "error": 0}
+              stats_lock = threading.Lock()
+
+              def send_request():
+                  try:
+                      req = urllib.request.Request(TARGET_URL, method="GET")
+                      with urllib.request.urlopen(req, timeout=5) as resp:
+                          with stats_lock:
+                              if resp.status < 400:
+                                  stats["ok"] += 1
+                              else:
+                                  stats["error"] += 1
+                  except Exception:
+                      with stats_lock:
+                          stats["error"] += 1
+
+              print(f"Starting load: {RPS} RPS for {DURATION_SECONDS}s -> {TARGET_URL}", flush=True)
+              start_time = time.monotonic()
+              interval = 1.0 / RPS
+
+              while not stop_event.is_set():
+                  elapsed = time.monotonic() - start_time
+                  if elapsed >= DURATION_SECONDS:
+                      break
+                  t = threading.Thread(target=send_request, daemon=True)
+                  t.start()
+                  time.sleep(interval)
+
+              # Ждём завершения оставшихся запросов
+              time.sleep(2)
+              total = stats["ok"] + stats["error"]
+              err_rate = stats["error"] / total if total else 0
+              print(f"Done. Total={total} OK={stats['ok']} Errors={stats['error']} ErrorRate={err_rate:.2%}", flush=True)
+          env:
+            - name: TARGET_URL
+              value: "http://traffic-overload-app.incident-demo-mas:8080/"
+            - name: RPS
+              value: "100"
+            - name: DURATION_SECONDS
+              value: "180"

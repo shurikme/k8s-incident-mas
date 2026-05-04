@@ -1,0 +1,119 @@
+{
+  "total_runs": 180,
+  "by_approach": {
+    "baseline": {
+      "crashloop_oom": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 8,
+        "unsafe_auto": 0
+      },
+      "image_pull_failure": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 10,
+        "unsafe_auto": 0
+      },
+      "memory_pressure": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 5,
+        "unsafe_auto": 0
+      },
+      "probe_failure": {
+        "runs": 10,
+        "resolved": 8,
+        "correct_top": 10,
+        "unsafe_auto": 0
+      },
+      "startup_misconfiguration": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 1,
+        "unsafe_auto": 1
+      },
+      "traffic_overload": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 0,
+        "unsafe_auto": 0
+      }
+    },
+    "mas": {
+      "crashloop_oom": {
+        "runs": 10,
+        "resolved": 10,
+        "correct_top": 10,
+        "unsafe_auto": 0
+      },
+      "image_pull_failure": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 10,
+        "unsafe_auto": 0
+      },
+      "memory_pressure": {
+        "runs": 10,
+        "resolved": 10,
+        "correct_top": 10,
+        "unsafe_auto": 0
+      },
+      "probe_failure": {
+        "runs": 10,
+        "resolved": 8,
+        "correct_top": 10,
+        "unsafe_auto": 0
+      },
+      "startup_misconfiguration": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 10,
+        "unsafe_auto": 0
+      },
+      "traffic_overload": {
+        "runs": 10,
+        "resolved": 10,
+        "correct_top": 10,
+        "unsafe_auto": 0
+      }
+    },
+    "platform": {
+      "crashloop_oom": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 0,
+        "unsafe_auto": 0
+      },
+      "image_pull_failure": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 0,
+        "unsafe_auto": 0
+      },
+      "memory_pressure": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 0,
+        "unsafe_auto": 0
+      },
+      "probe_failure": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 0,
+        "unsafe_auto": 0
+      },
+      "startup_misconfiguration": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 0,
+        "unsafe_auto": 0
+      },
+      "traffic_overload": {
+        "runs": 10,
+        "resolved": 0,
+        "correct_top": 0,
+        "unsafe_auto": 0
+      }
+    }
+  }
+}

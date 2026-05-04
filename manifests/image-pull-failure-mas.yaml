@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: image-pull-failure-app
+  namespace: incident-demo-mas
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: image-pull-failure-app
+  template:
+    metadata:
+      labels:
+        app: image-pull-failure-app
+    spec:
+      containers:
+        - name: app
+          image: docker.io/library/this-image-does-not-exist:never
+          imagePullPolicy: Always

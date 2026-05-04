@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: recovery-agent
+  namespace: incident-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: recovery-agent-role
+rules:
+  - apiGroups: ["incident.system"]
+    resources: ["incidents"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["incident.system"]
+    resources: ["incidents/status"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: recovery-agent-rolebinding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: recovery-agent-role
+subjects:
+  - kind: ServiceAccount
+    name: recovery-agent
+    namespace: incident-system

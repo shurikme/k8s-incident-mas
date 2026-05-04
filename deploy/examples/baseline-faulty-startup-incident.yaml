@@ -1,0 +1,11 @@
+apiVersion: incident.system/v1alpha1
+kind: Incident
+metadata:
+  name: faulty-startup-001
+  namespace: incident-system-baseline
+spec:
+  targetRef:
+    namespace: incident-demo-baseline
+    kind: Deployment
+    name: faulty-startup-app
+  scenarioHint: startup_misconfiguration

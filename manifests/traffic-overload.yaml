@@ -1,0 +1,170 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-overload-app
+  namespace: incident-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: traffic-overload-app
+  template:
+    metadata:
+      labels:
+        app: traffic-overload-app
+    spec:
+      containers:
+        - name: app
+          image: python:3.11-slim
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          command:
+            - python
+            - -c
+            - |
+              # Имитация сервиса с деградацией при перегрузке. Латентность
+              # растёт линейно с числом ОДНОВРЕМЕННЫХ запросов в обработке
+              # (in-flight), а не с total request count, поэтому горизонтальное
+              # масштабирование (Scaling deployment up) уменьшает in-flight на
+              # один pod и приводит к падению p95 latency и error rate —
+              # ровно тот эффект, который описан в Table 7 статьи.
+              #
+              # Steady-state приближение (Little's law) при CAPACITY=0,
+              # SLOPE=0.012, base_delay=0.05:
+              # 1 pod, 100 RPS  → нет интерьерного решения (RPS·SLOPE=1.2>1),
+              #                   клампится на 1.65 s (in_flight ≈ 165)
+              # 2 pods, 50 RPS на pod → d=0.05/(1-50·0.012)=0.125 s
+              #                          (in_flight ≈ 6.25)
+              # Δlatency ≈ 1.5 s — воспроизводит Table 7 статьи.
+              #
+              # CAPACITY=0 (а не 10) выбрана сознательно: при CAPACITY>0 и
+              # RPS=100 система бистабильна (low: d=0.05, high: d=1.65),
+              # и в ~50% запусков транзиент не пробивает в high. С CAPACITY=0
+              # 100 RPS ВСЕГДА клампится в high, 50 RPS — всегда в low.
+              #
+              # Метрики на /metrics считаются по скользящему окну последних
+              # 200 запросов — окно полностью обновляется за 2–4 s после
+              # масштабирования.
+              import collections
+              import http.server
+              import random
+              import threading
+              import time
+
+              WINDOW = 200
+              CAPACITY = 0             # см. комментарий о бистабильности
+              SLOPE = 0.012            # delay growth per excess concurrent req
+
+              latencies = collections.deque(maxlen=WINDOW)
+              errors = collections.deque(maxlen=WINDOW)
+              request_count = 0
+              error_count_total = 0
+              in_flight_count = 0
+              lock = threading.Lock()
+
+              class Handler(http.server.BaseHTTPRequestHandler):
+                  def do_GET(self):
+                      global request_count, error_count_total, in_flight_count
+
+                      if self.path == "/metrics":
+                          self.send_metrics()
+                          return
+
+                      start = time.monotonic()
+                      with lock:
+                          in_flight_count += 1
+                          n = in_flight_count
+                      base_delay = 0.05
+                      excess = max(0, n - CAPACITY)
+                      load_factor = min(1.6, excess * SLOPE)
+                      delay = base_delay + load_factor + random.uniform(0, 0.05)
+                      time.sleep(delay)
+                      elapsed = time.monotonic() - start
+
+                      is_error = delay > 0.5 and random.random() < 0.30
+
+                      with lock:
+                          in_flight_count -= 1
+                          request_count += 1
+                          latencies.append(elapsed)
+                          errors.append(1 if is_error else 0)
+                          if is_error:
+                              error_count_total += 1
+
+                      if is_error:
+                          self.send_response(503)
+                          self.end_headers()
+                          self.wfile.write(b"service overloaded")
+                          return
+
+                      self.send_response(200)
+                      self.end_headers()
+                      self.wfile.write(b"ok")
+
+                  def send_metrics(self):
+                      with lock:
+                          sample = list(latencies)
+                          err_sample = list(errors)
+                          total = request_count
+                          errors_total = error_count_total
+
+                      if sample:
+                          sorted_lat = sorted(sample)
+                          idx = min(len(sorted_lat) - 1,
+                                    int(len(sorted_lat) * 0.95))
+                          p95 = sorted_lat[idx]
+                      else:
+                          p95 = 0.0
+                      err_rate = (sum(err_sample) / len(err_sample)) \
+                          if err_sample else 0.0
+
+                      body = (
+                          f"# HELP http_request_duration_seconds Request latency p95 over last {WINDOW} requests\n"
+                          f"# TYPE http_request_duration_seconds summary\n"
+                          f"http_request_duration_seconds{{quantile=\"0.95\"}} {p95:.4f}\n"
+                          f"http_request_duration_seconds_count {total}\n"
+                          f"# HELP http_requests_total Total requests served\n"
+                          f"# TYPE http_requests_total counter\n"
+                          f"http_requests_total {total}\n"
+                          f"# HELP http_errors_total Total error responses\n"
+                          f"# TYPE http_errors_total counter\n"
+                          f"http_errors_total {errors_total}\n"
+                          f"# HELP http_error_rate Rolling error rate over last window\n"
+                          f"# TYPE http_error_rate gauge\n"
+                          f"http_error_rate {err_rate:.4f}\n"
+                      )
+                      self.send_response(200)
+                      self.send_header(
+                          "Content-Type", "text/plain; version=0.0.4"
+                      )
+                      self.end_headers()
+                      self.wfile.write(body.encode())
+
+                  def log_message(self, format, *args):
+                      pass
+
+              from http.server import ThreadingHTTPServer
+              server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
+              print("traffic-overload-app serving on :8080", flush=True)
+              server.serve_forever()
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: traffic-overload-app
+  namespace: incident-demo
+spec:
+  selector:
+    app: traffic-overload-app
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

@@ -1,0 +1,11 @@
+apiVersion: incident.system/v1alpha1
+kind: Incident
+metadata:
+  name: traffic-overload-001
+  namespace: incident-system
+spec:
+  targetRef:
+    namespace: incident-demo-mas
+    kind: Deployment
+    name: traffic-overload-app
+  scenarioHint: traffic_overload

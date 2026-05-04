@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: baseline-controller
+  namespace: incident-system-baseline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: baseline-controller
+  template:
+    metadata:
+      labels:
+        app: baseline-controller
+    spec:
+      serviceAccountName: baseline-controller
+      containers:
+        - name: baseline-controller
+          image: k8s-incident-mas:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.baseline.main"]
+          env:
+            - name: INCIDENT_NAMESPACE
+              value: incident-system-baseline
+            - name: POLL_INTERVAL_SECONDS
+              value: "10"
+            - name: LOG_LEVEL
+              value: INFO

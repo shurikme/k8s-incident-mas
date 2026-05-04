@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: observer-agent
+  namespace: incident-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: observer-agent
+  template:
+    metadata:
+      labels:
+        app: observer-agent
+    spec:
+      serviceAccountName: observer-agent
+      containers:
+        - name: observer-agent
+          image: k8s-incident-mas:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.observer.main"]
+          env:
+            - name: INCIDENT_NAMESPACE
+              value: incident-system
+            - name: POLL_INTERVAL_SECONDS
+              value: "10"
+            - name: LOG_LEVEL
+              value: INFO
+            - name: ENABLE_PROMETHEUS_METRICS
+              value: "false"
+            - name: PROMETHEUS_BASE_URL
+              value: "http://prometheus-server.monitoring.svc.cluster.local"
+            - name: LATENCY_THRESHOLD_SECONDS
+              value: "0.5"
+            - name: ERROR_RATE_THRESHOLD
+              value: "0.05"
+            - name: ENABLE_APP_METRICS
+              value: "true"
+            - name: APP_METRICS_PORT
+              value: "8080"
+            - name: APP_METRICS_PATH
+              value: "/metrics"
+            - name: APP_METRICS_TIMEOUT_SECONDS
+              value: "3"
+            - name: APP_METRICS_LATENCY_METRIC
+              value: "http_request_duration_seconds"
+            - name: APP_METRICS_ERROR_RATE_METRIC
+              value: "http_error_rate"

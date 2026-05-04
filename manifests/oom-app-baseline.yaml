@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oom-app
+  namespace: incident-demo-baseline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oom-app
+  template:
+    metadata:
+      labels:
+        app: oom-app
+    spec:
+      containers:
+        - name: app
+          image: python:3.11-slim
+          command:
+            - python
+            - -c
+            - |
+              import time
+              # Steady-state working set of ~120 MiB. With the tight
+              # 64Mi limit below this triggers OOMKilled within seconds;
+              # raising the limit to 128Mi or more lets it run normally.
+              data = []
+              for _ in range(120):
+                  data.append(b"x" * 1024 * 1024)
+              while True:
+                  time.sleep(5)
+          resources:
+            limits:
+              memory: "64Mi"
+            requests:
+              memory: "32Mi"

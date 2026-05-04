@@ -1,0 +1,11 @@
+apiVersion: incident.system/v1alpha1
+kind: Incident
+metadata:
+  name: image-pull-failure-001
+  namespace: incident-system-baseline
+spec:
+  targetRef:
+    namespace: incident-demo-baseline
+    kind: Deployment
+    name: image-pull-failure-app
+  scenarioHint: image_pull_failure

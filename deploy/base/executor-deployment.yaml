@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: executor-agent
+  namespace: incident-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: executor-agent
+  template:
+    metadata:
+      labels:
+        app: executor-agent
+    spec:
+      serviceAccountName: executor-agent
+      containers:
+        - name: executor-agent
+          image: k8s-incident-mas:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.executor.main"]
+          env:
+            - name: INCIDENT_NAMESPACE
+              value: incident-system
+            - name: POLL_INTERVAL_SECONDS
+              value: "10"
+            - name: RECOVERY_GRACE_SECONDS
+              value: "30"
+            - name: LOG_LEVEL
+              value: INFO

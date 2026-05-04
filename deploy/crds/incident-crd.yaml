@@ -1,0 +1,502 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: incidents.incident.system
+spec:
+  group: incident.system
+  scope: Namespaced
+  names:
+    plural: incidents
+    singular: incident
+    kind: Incident
+    shortNames:
+      - inc
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+          description: Current incident lifecycle phase
+        - name: TopHypothesis
+          type: string
+          jsonPath: .status.topHypothesis.type
+          description: Most likely incident scenario
+        - name: Confidence
+          type: number
+          jsonPath: .status.topHypothesis.confidence
+          format: float
+          description: Confidence of top hypothesis
+        - name: Mode
+          type: string
+          jsonPath: .status.mode
+          description: Decision mode (automatic/semi-automatic)
+        - name: Action
+          type: string
+          jsonPath: .status.selectedAction.action
+          description: Selected recovery action
+        - name: Cycles
+          type: integer
+          jsonPath: .status.cycleCount
+          description: Number of observation-action cycles
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required:
+                - targetRef
+              properties:
+                targetRef:
+                  type: object
+                  required:
+                    - namespace
+                    - kind
+                    - name
+                  properties:
+                    namespace:
+                      type: string
+                    kind:
+                      type: string
+                    name:
+                      type: string
+                    labelSelector:
+                      type: string
+                scenarioHint:
+                  type: string
+                operatorDecision:
+                  type: object
+                  properties:
+                    approved:
+                      type: boolean
+                    decisionId:
+                      type: string
+                    comment:
+                      type: string
+            status:
+              type: object
+              properties:
+                # ----------------------------------------------------------
+                # Фаза жизненного цикла инцидента
+                # ----------------------------------------------------------
+                phase:
+                  type: string
+                  enum:
+                    - New
+                    - Observed
+                    - Diagnosed
+                    - ApprovedForExecution
+                    - ManualReviewRequired
+                    - Executed
+                    - ExecutionFailed
+                    - Resolved
+                    - ReobserveRequired
+                observedGeneration:
+                  type: integer
+
+                # ----------------------------------------------------------
+                # Наблюдение (Observer Agent)
+                # ----------------------------------------------------------
+                symptoms:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      source:
+                        type: string
+                      message:
+                        type: string
+                      value:
+                        x-kubernetes-preserve-unknown-fields: true
+                      object_ref:
+                        type: string
+                      timestamp:
+                        type: string
+                lastObservedAt:
+                  type: string
+                  format: date-time
+                observer:
+                  type: string
+                observationMetrics:
+                  type: object
+                  properties:
+                    symptomCount:
+                      type: integer
+                    uniqueSymptomTypes:
+                      type: array
+                      items:
+                        type: string
+                    uniqueSymptomTypeCount:
+                      type: integer
+                    hasCrashLoop:
+                      type: boolean
+                    hasOOMKilled:
+                      type: boolean
+                    hasPrometheusSignals:
+                      type: boolean
+
+                # ----------------------------------------------------------
+                # Диагностика (Diagnostic Agent)
+                # ----------------------------------------------------------
+                hypotheses:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      confidence:
+                        type: number
+                      supporting_symptoms:
+                        type: array
+                        items:
+                          type: string
+                      rationale:
+                        type: string
+                      created_at:
+                        type: string
+                        format: date-time
+                topHypothesis:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                    confidence:
+                      type: number
+                    supporting_symptoms:
+                      type: array
+                      items:
+                        type: string
+                    rationale:
+                      type: string
+                    created_at:
+                      type: string
+                      format: date-time
+                lastDiagnosedAt:
+                  type: string
+                  format: date-time
+                diagnosticAgent:
+                  type: string
+                diagnosticMetrics:
+                  type: object
+                  properties:
+                    hypothesisCount:
+                      type: integer
+                    topHypothesisType:
+                      type: string
+                    topConfidence:
+                      type: number
+                    entropy:
+                      type: number
+                      nullable: true
+                    normalizedEntropy:
+                      type: number
+                      nullable: true
+                    confidenceGap:
+                      type: number
+                      nullable: true
+                    topHypothesisCorrect:
+                      type: boolean
+                      nullable: true
+                    correctHypothesisCovered:
+                      type: boolean
+                      nullable: true
+                    deltaEntropy:
+                      type: number
+                      nullable: true
+                      description: "Убыль энтропии ΔH = H(t) − H(t+1) между циклами обработки"
+                    deltaGap:
+                      type: number
+                      nullable: true
+                      description: "Изменение confidence gap ΔGap = Gap(t+1) − Gap(t) между циклами"
+                    previousEntropy:
+                      type: number
+                      nullable: true
+                      description: "Энтропия предыдущего цикла H(t)"
+                    previousGap:
+                      type: number
+                      nullable: true
+                      description: "Confidence gap предыдущего цикла"
+
+                # ----------------------------------------------------------
+                # Выбор воздействия (Action Agent / Baseline Controller)
+                # ----------------------------------------------------------
+                candidateActions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      action:
+                        type: string
+                      target:
+                        type: string
+                      automatic:
+                        type: boolean
+                      rationale:
+                        type: string
+                      parameters:
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                      created_at:
+                        type: string
+                        format: date-time
+                selectedAction:
+                  type: object
+                  properties:
+                    action:
+                      type: string
+                    target:
+                      type: string
+                    automatic:
+                      type: boolean
+                    rationale:
+                      type: string
+                    parameters:
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                    created_at:
+                      type: string
+                      format: date-time
+                constraints:
+                  type: array
+                  items:
+                    type: string
+                mode:
+                  type: string
+                  enum:
+                    - automatic
+                    - semi-automatic
+                    - ""
+                pendingApproval:
+                  type: object
+                  properties:
+                    decisionId:
+                      type: string
+                    status:
+                      type: string
+                approvalResult:
+                  type: object
+                  properties:
+                    approved:
+                      type: boolean
+                    decisionId:
+                      type: string
+                    comment:
+                      type: string
+                    approvedByOperator:
+                      type: boolean
+                lastDecisionAt:
+                  type: string
+                  format: date-time
+                actionAgent:
+                  type: string
+                decisionMetrics:
+                  type: object
+                  properties:
+                    mode:
+                      type: string
+                    expectedMode:
+                      type: string
+                      nullable: true
+                    constraintCount:
+                      type: integer
+                    candidateActionCount:
+                      type: integer
+                    unsafeAutomaticDecision:
+                      type: boolean
+                    correctManualCapture:
+                      type: boolean
+                    decisionApproach:
+                      type: string
+                    preferredPodAssigned:
+                      type: boolean
+                    matchedRule:
+                      type: string
+
+                # ----------------------------------------------------------
+                # Baseline Controller (дополнительные поля)
+                # ----------------------------------------------------------
+                decisionController:
+                  type: string
+                baselinePseudoHypothesis:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                    confidence:
+                      type: number
+                    supporting_symptoms:
+                      type: array
+                      items:
+                        type: string
+                    rationale:
+                      type: string
+                    created_at:
+                      type: string
+                      format: date-time
+
+                # ----------------------------------------------------------
+                # Исполнение (Executor Agent)
+                # ----------------------------------------------------------
+                executionResult:
+                  type: object
+                  properties:
+                    status:
+                      type: string
+                    action:
+                      type: string
+                    target:
+                      type: string
+                    details:
+                      type: string
+                    selectionReason:
+                      type: string
+                    preferredPodRef:
+                      type: string
+                      nullable: true
+                    previousReplicas:
+                      type: integer
+                    desiredReplicas:
+                      type: integer
+                executionStartedAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+                lastExecutedAt:
+                  type: string
+                  format: date-time
+                executorAgent:
+                  type: string
+                recoveryNotBefore:
+                  type: string
+                  format: date-time
+                  nullable: true
+
+                # ----------------------------------------------------------
+                # Восстановление (Recovery Agent)
+                # ----------------------------------------------------------
+                recoveryResult:
+                  type: object
+                  properties:
+                    status:
+                      type: string
+                    details:
+                      type: string
+                    incident_closed:
+                      type: boolean
+                    operator_action_required:
+                      type: boolean
+                    automatic_execution_performed:
+                      type: boolean
+                    execution_result:
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                    unhealthy_reasons:
+                      type: array
+                      items:
+                        type: string
+                    affected_objects:
+                      type: array
+                      items:
+                        type: string
+                    ready_pod_count:
+                      type: integer
+                    total_pod_count:
+                      type: integer
+                    nextCycleCount:
+                      type: integer
+                recoveryScenario:
+                  type: string
+                cycleCount:
+                  type: integer
+                lastRecoveryCheckAt:
+                  type: string
+                  format: date-time
+                recoveryAgent:
+                  type: string
+                finalMetrics:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+
+                # ----------------------------------------------------------
+                # Временные метки этапов
+                # ----------------------------------------------------------
+                stageTimestamps:
+                  type: object
+                  properties:
+                    observedAt:
+                      type: string
+                      format: date-time
+                      nullable: true
+                    decidedAt:
+                      type: string
+                      format: date-time
+                      nullable: true
+                    approvedAt:
+                      type: string
+                      format: date-time
+                      nullable: true
+                    executedAt:
+                      type: string
+                      format: date-time
+                      nullable: true
+                    resolvedAt:
+                      type: string
+                      format: date-time
+                      nullable: true
+
+                # ----------------------------------------------------------
+                # Стандартные Kubernetes Conditions
+                # ----------------------------------------------------------
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                      reason:
+                        type: string
+                      message:
+                        type: string
+
+                # ----------------------------------------------------------
+                # Аудит-лог
+                # ----------------------------------------------------------
+                history:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      stage:
+                        type: string
+                      message:
+                        type: string
+                      data:
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                      recorded_at:
+                        type: string
+                        format: date-time

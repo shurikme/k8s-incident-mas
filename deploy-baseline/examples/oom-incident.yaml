@@ -1,0 +1,11 @@
+apiVersion: incident.system/v1alpha1
+kind: Incident
+metadata:
+  name: oom-app-001
+  namespace: incident-system-baseline
+spec:
+  targetRef:
+    namespace: incident-demo-baseline
+    kind: Deployment
+    name: oom-app
+  scenarioHint: memory_pressure
